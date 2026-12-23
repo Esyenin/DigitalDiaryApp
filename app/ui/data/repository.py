@@ -629,7 +629,7 @@ class DiaryRepository:
             key=lambda item: (item.surname, item.first_name),
         )
 
-    def complete_lesson_roster(self, lesson: Lesson) -> None:
+    def complete_lesson_roster(self, lesson: Lesson, *, completed_at=None, commit=True) -> None:
         try:
             if self.engine.dialect.name == "sqlite":
                 self.session.execute(text("UPDATE lessons SET id = id WHERE id = :id"), {"id": lesson.id})
@@ -638,14 +638,18 @@ class DiaryRepository:
                 self.session.execute(text("LOCK TABLE groupmemberships IN SHARE MODE"))
             self.session.refresh(lesson)
             self.session.expire(lesson, ["participants", "attendances", "marks", "comments"])
-            self._complete_lesson_roster(lesson)
+            self._complete_lesson_roster(lesson, completed_at=completed_at)
+            if commit:
+                self._commit_or_raise("Lesson roll call could not be completed.")
+            else:
+                self.session.flush()
         except (RepositoryError, SQLAlchemyError) as exc:
             self.session.rollback()
             if isinstance(exc, RepositoryError):
                 raise
             raise RepositoryError("Lesson roll call could not be completed.") from exc
 
-    def _complete_lesson_roster(self, lesson: Lesson) -> None:
+    def _complete_lesson_roster(self, lesson: Lesson, *, completed_at=None) -> None:
         if self.lesson_status(lesson)[0] in {"cancelled", "holiday", "moved"}:
             raise RepositoryError("Cancelled or replaced lessons cannot complete roll call.")
         if lesson.participants_complete:
@@ -698,9 +702,8 @@ class DiaryRepository:
             self.session.flush()
             lesson.participants_complete = True
             lesson.roster_origin = "snapshot"
-            lesson.roster_completed_at = datetime.now(timezone.utc)
+            lesson.roster_completed_at = completed_at or datetime.now(timezone.utc)
             lesson.roster_time_basis = "utc"
-            self._commit_or_raise("Lesson roll call could not be completed.")
         except SQLAlchemyError as exc:
             self.session.rollback()
             raise RepositoryError("Lesson roll call could not be completed.") from exc

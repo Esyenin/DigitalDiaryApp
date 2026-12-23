@@ -356,7 +356,7 @@ class TeachingService:
         return entry
 
     def record_attendance(self, lesson_id, student_id, status, reason, operation_key, source="teacher", arrived_at=None,
-                          mode="arrival"):
+                          mode="arrival", occurred_at=None):
         reason = self._text(reason, "Attendance reason")
         if mode not in {"arrival", "correction"}:
             raise TeachingError("Choose arrival registration or attendance correction.")
@@ -410,6 +410,8 @@ class TeachingService:
         elif arrival is not None:
             raise TeachingError("Absent/excused attendance cannot have an arrival time.")
         values = dict(attendance_id=attendance.id, status=status, reason=reason, source=self._text(source, "Source", 128))
+        if occurred_at is not None:
+            values["occurred_at"] = aware_utc(occurred_at)
         if arrived_at is not None:
             values["arrived_at"] = arrival
         retry = self._retry(AttendanceRevision, operation_key, values)

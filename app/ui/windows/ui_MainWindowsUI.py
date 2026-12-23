@@ -906,6 +906,10 @@ class MainWindow(QMainWindow):
         seating_button = QPushButton('Seating and quick events')
         seating_button.clicked.connect(lambda checked=False: self.show_seating_workspace(lesson.id))
         header_layout.addWidget(seating_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        if self.repository.engine.dialect.name == "postgresql":
+            mobile = QPushButton("Mobile roll call")
+            mobile.clicked.connect(lambda checked=False: self.mobile_roll_call(lesson.id))
+            header_layout.addWidget(mobile, alignment=Qt.AlignmentFlag.AlignLeft)
         if lesson.participants_complete:
             completed = QLabel(
                 "Roll call completed"
@@ -1465,6 +1469,17 @@ class MainWindow(QMainWindow):
         self.ui.mainWidget.addWidget(scroll)
         self.ui.mainWidget.setCurrentWidget(scroll)
         self._sync_nav_state()
+
+    def mobile_roll_call(self, lesson_id: int) -> None:
+        from app.ui.windows.mobile_exchange import MobileDialog
+        dialog = MobileDialog(self, lesson_id)
+        dialog.exec()
+        dialog.deleteLater()
+        self.repository.refresh()
+        self.refresh_all()
+        lesson = self.repository.get_lesson(lesson_id)
+        if lesson is not None:
+            self.show_lesson_detail(lesson, push_history=False)
 
     def complete_lesson_roll_call(self, lesson: Lesson) -> None:
         answer = QMessageBox.question(

@@ -35,20 +35,22 @@ def repositories(tmp_path, monkeypatch):
 def graph(repo):
     group = repo.create_group('=not a formula', None)
     student = repo.create_student(group, 'Name', 'Surname')
-    now = datetime(2026, 9, 1, 10, 0, 0, 123456, timezone.utc)
+    # Membership starts today (database trigger). Keep it inside the fixture term.
+    start = date.today() - timedelta(days=date.today().weekday() + 14)
+    now = datetime.combine(date.today(), time(10, microsecond=123456), timezone.utc)
     records = [
-        AcademicYear(id=21, name='2026', start_date=date(2026, 1, 1), end_date=date(2027, 1, 1)),
+        AcademicYear(id=21, name=str(start.year), start_date=start, end_date=start + timedelta(days=365)),
         Discipline(id=22, name='Science'), Consultation(id=23, starts_at=now, title='Consult'),
     ]
     repo.session.add_all(records)
     repo.session.flush()
-    repo.session.add(AcademicTerm(id=24, year_id=21, name='Autumn', start_date=date(2026, 8, 31), total_weeks=16))
+    repo.session.add(AcademicTerm(id=24, year_id=21, name='Autumn', start_date=start, total_weeks=16))
     repo.session.flush()
     repo.session.add_all([CourseOffering(id=25, term_id=24, discipline_id=22, name='Course'),
                           ConsultationVisit(id=26, consultation_id=23, student_id=student.id, purpose='defense')])
     repo.session.flush()
     repo.session.add_all([CourseOfferingGroup(offering_id=25, group_id=group.id),
-                          TeachingModule(id=27, offering_id=25, name='Module', position=1, start_date=date(2026, 8, 31), end_date=date(2026, 12, 21)),
+                          TeachingModule(id=27, offering_id=25, name='Module', position=1, start_date=start, end_date=start + timedelta(weeks=16)),
                           IndividualPlan(id=28, student_id=student.id, offering_id=25, title='Project', kind='project')])
     repo.session.flush()
     repo.session.add_all([AssessmentEvent(id=29, module_id=27, title='Lab', category='lab', max_points=Decimal('10.25'), required=True, attempt_policy='best'),
@@ -90,7 +92,7 @@ def graph(repo):
                            operation_key='attendance', occurred_at=now),
         EventCancellation(event_id=39, reason='Cancelled', occurred_at=now),
         LessonDisposition(lesson_id=lesson.id, status='held', reason='Held', occurred_at=now),
-        NonTeachingDay(term_id=24, date=date(2026, 11, 4), reason='Holiday'),
+        NonTeachingDay(term_id=24, date=start + timedelta(weeks=8), reason='Holiday'),
     ])
     repo.session.commit()
 
@@ -194,7 +196,7 @@ def test_closed_term_and_legacy_unknown_roster_restore(repositories, tmp_path):
     from sqlalchemy.exc import IntegrityError
     with pytest.raises(IntegrityError, match='closed'):
         target.session.execute(Base.metadata.tables['non_teaching_days'].insert().values(
-            term_id=24, date=date(2026, 11, 5), reason='must fail'))
+            term_id=24, date=date.today() + timedelta(days=1), reason='must fail'))
     target.session.rollback()
 
 
